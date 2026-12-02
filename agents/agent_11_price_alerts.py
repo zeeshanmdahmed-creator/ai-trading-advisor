@@ -13,17 +13,27 @@ from database import TradingDatabase
 
 
 def send_telegram_alert(message: str, bot_token: Optional[str] = None, chat_id: Optional[str] = None) -> bool:
-    """Send an optional Telegram notification if token and chat_id are configured."""
+    """Send an optional Telegram notification if token and chat_id are configured.
+
+    chat_id may hold several IDs separated by commas (e.g. "111111,222222") so
+    alerts can go to the owner and friends who have started the bot. Returns True
+    if at least one message was delivered.
+    """
     token = (bot_token or os.getenv("TELEGRAM_BOT_TOKEN", "")).strip()
     cid = (chat_id or os.getenv("TELEGRAM_CHAT_ID", "")).strip()
     if not token or not cid:
         return False
-    try:
-        url = f"https://api.telegram.org/bot{token}/sendMessage"
-        resp = requests.post(url, json={"chat_id": cid, "text": message}, timeout=8)
-        return resp.status_code == 200
-    except Exception:
-        return False
+    chat_ids = [c.strip() for c in cid.split(",") if c.strip()]
+    sent_any = False
+    for one_id in chat_ids:
+        try:
+            url = f"https://api.telegram.org/bot{token}/sendMessage"
+            resp = requests.post(url, json={"chat_id": one_id, "text": message}, timeout=8)
+            if resp.status_code == 200:
+                sent_any = True
+        except Exception:
+            continue
+    return sent_any
 
 
 def check_price_alerts(

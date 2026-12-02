@@ -35,6 +35,8 @@ def run_historical_backtest(
             "weak_evidence": True,
             "evidence_note": "Weak evidence: Not enough price history (< 80 trading days) to backtest.",
             "trades_sample": [],
+            "equity_curve": [1000.0],
+            "drawdown_curve": [0.0],
         }
 
     closes = ind["Close"].values
@@ -118,6 +120,8 @@ def run_historical_backtest(
             "weak_evidence": True,
             "evidence_note": "Weak evidence: 0 historical setups matched these exact rules.",
             "trades_sample": [],
+            "equity_curve": [1000.0],
+            "drawdown_curve": [0.0],
         }
 
     arr = np.array(trades_r, dtype=np.float64)
@@ -129,17 +133,23 @@ def run_historical_backtest(
     avg_loss_r = round(float(losses.mean()), 2) if len(losses) > 0 else 0.0
     ev_r = round(float(arr.mean()), 3)
 
-    # Equity curve & max drawdown using fixed % risk per trade
+    # Equity curve & max drawdown using fixed % risk per trade.
+    # equity_curve starts at a virtual Rs. 1,000 and compounds trade by trade;
+    # drawdown_curve is the % drop from the running peak after each trade.
     equity = 1000.0
     peak = 1000.0
     max_dd = 0.0
     cur_streak = 0
     max_streak = 0
+    equity_curve: List[float] = [1000.0]
+    drawdown_curve: List[float] = [0.0]
     for r_val in trades_r:
         equity *= 1.0 + (r_val * (risk_per_trade_pct / 100.0))
         peak = max(peak, equity)
         dd = ((peak - equity) / max(peak, 1e-9)) * 100.0
         max_dd = max(max_dd, dd)
+        equity_curve.append(round(equity, 2))
+        drawdown_curve.append(round(dd, 2))
         if r_val <= 0:
             cur_streak += 1
             max_streak = max(max_streak, cur_streak)
@@ -164,4 +174,6 @@ def run_historical_backtest(
         "weak_evidence": weak_evidence,
         "evidence_note": evidence_note,
         "trades_sample": trades_sample[-15:],
+        "equity_curve": equity_curve,
+        "drawdown_curve": drawdown_curve,
     }

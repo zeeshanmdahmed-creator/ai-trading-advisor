@@ -50,6 +50,20 @@ def analyze_budget_and_costs(
         taxes_inr = eval_val * 0.0005
         spread_slippage_inr = eval_val * 0.0010
         cost_note = "US stock fractional estimate (~0.25% FX/commission + 0.05% regulatory + 0.10% spread/slippage)."
+    elif asset_type == "etf":
+        # ETFs trade like shares; use a simple blended estimate.
+        brokerage_inr = eval_val * 0.0010
+        taxes_inr = eval_val * 0.0010
+        spread_slippage_inr = eval_val * 0.0010
+        cost_note = "ETF estimate (~0.10% brokerage/platform + ~0.10% taxes + 0.10% spread/slippage)."
+    elif asset_type in ("commodity", "forex"):
+        # Paper-trading cost estimate for commodity futures / forex pairs:
+        # tight spreads, small platform fee. (Live trading needs a licensed
+        # broker and is NOT part of this educational paper tool.)
+        brokerage_inr = eval_val * 0.0010
+        taxes_inr = 0.0
+        spread_slippage_inr = eval_val * 0.0005
+        cost_note = "Commodity/Forex paper estimate (~0.10% platform fee + 0.05% spread/slippage)."
     else:
         # Crypto in India: ~0.40% round-trip exchange fee + 1% TDS note (tracked separately) + 0.25% spread/slippage
         brokerage_inr = eval_val * 0.0040

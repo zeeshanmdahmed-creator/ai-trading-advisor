@@ -1,0 +1,1 @@
+{"comment":"Step-alert monitor settings. step_inr = alert every time price moves this many rupees up or down from the last alerted level. Add more symbols here anytime.","symbols":[{"step_inr":500,"symbol":"TSLA"},{"step_inr":500,"symbol":"NVDA"},{"step_inr":10,"symbol":"RELIANCE.NS"}]}

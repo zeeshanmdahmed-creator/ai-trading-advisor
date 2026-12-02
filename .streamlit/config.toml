@@ -1,9 +1,16 @@
 [theme]
+# Clean light fintech look on the brief's cream + serif identity.
+# (The in-app Settings toggle can switch to the dark charcoal theme via CSS.)
+base = "light"
 primaryColor = "#1F6E6C"
 backgroundColor = "#FAF7F2"
 secondaryBackgroundColor = "#F2ECE1"
 textColor = "#1E1E1E"
 font = "serif"
+
+[theme.sidebar]
+backgroundColor = "#F2ECE1"
+secondaryBackgroundColor = "#E9E1D2"
 
 [server]
 headless = true

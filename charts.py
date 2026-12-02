@@ -212,6 +212,71 @@ def build_simulation_outcome_bars(sim: Dict[str, Any], theme: str = "light") -> 
     return fig
 
 
+def build_backtest_equity_chart(bt: Dict[str, Any], theme: str = "light") -> go.Figure:
+    """Two-panel chart: backtest equity curve (virtual Rs. 1,000 start) + drawdown %.
+
+    Equity shows how a virtual Rs. 1,000 would have grown trade-by-trade if the
+    exact setup rules had been followed in the past (2% risk per trade).
+    Drawdown shows the % fall from the highest point reached so far — the
+    "worst pain" a beginner would have felt. Past performance never
+    guarantees future results; this is an educational visual only.
+    """
+    c = _theme_colors(theme)
+    equity = bt.get("equity_curve") or [1000.0]
+    drawdown = bt.get("drawdown_curve") or [0.0] * len(equity)
+    x = list(range(len(equity)))
+
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.08,
+        row_heights=[0.62, 0.38],
+        subplot_titles=("Backtest Equity Curve (Virtual Rs. 1,000 Start)", "Drawdown From Peak (%)"),
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=equity,
+            mode="lines",
+            name="Equity (Rs.)",
+            line=dict(color=c["accent"], width=2.4),
+            fill="tozeroy",
+            fillcolor="rgba(31, 110, 108, 0.10)",
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_hline(y=1000.0, line_dash="dot", line_color="#6B7280", row=1, col=1)
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=drawdown,
+            mode="lines",
+            name="Drawdown (%)",
+            line=dict(color="#C62828", width=1.8),
+            fill="tozeroy",
+            fillcolor="rgba(198, 40, 40, 0.10)",
+        ),
+        row=2,
+        col=1,
+    )
+    fig.update_layout(
+        height=420,
+        margin=dict(l=12, r=12, t=40, b=16),
+        plot_bgcolor=c["bg"],
+        paper_bgcolor=c["paper"],
+        font=dict(color=c["text"], family="Georgia, serif"),
+        showlegend=False,
+    )
+    fig.update_xaxes(title_text="Backtest Trade #", row=2, col=1)
+    fig.update_yaxes(title_text="Rs.", row=1, col=1)
+    fig.update_yaxes(title_text="%", row=2, col=1)
+    fig.update_xaxes(gridcolor=c["grid"])
+    fig.update_yaxes(gridcolor=c["grid"])
+    return fig
+
+
 def build_equity_curve_chart(equity_curve: List[float], theme: str = "light") -> go.Figure:
     """Line chart of virtual paper account equity over closed trades."""
     c = _theme_colors(theme)

@@ -6,6 +6,7 @@ Educational tool, not financial advice. Trading can lose money.
 """
 
 import os
+from datetime import datetime
 from typing import Any, Dict, List
 
 import pandas as pd
@@ -22,12 +23,13 @@ from agents.agent_14_master_advisor import run_full_asset_analysis
 from agents.agent_15_journal_coach import generate_weekly_coach_report
 from ai_explainer import generate_ai_explanation
 from charts import (
+    build_backtest_equity_chart,
     build_candlestick_chart,
     build_equity_curve_chart,
     build_simulation_fan_chart,
     build_simulation_outcome_bars,
 )
-from config import APP_NAME, DISCLAIMER_TEXT, GLOSSARY, PRESET_ASSETS
+from config import APP_NAME, DISCLAIMER_TEXT, GLOSSARY, NIFTY50_TICKERS, PRESET_ASSETS
 from data_sources import DataFetchError, fetch_market_data
 from database import TradingDatabase
 from i18n import SUPPORTED_LANGUAGES, is_rtl, t
@@ -66,26 +68,44 @@ def inject_custom_css(theme: str, rtl: bool) -> None:
         h1, h2, h3, h4 {{
             font-family: Georgia, "Times New Roman", serif !important;
             color: {text};
+            letter-spacing: 0.2px;
         }}
+        /* Roomier, mobile-first spacing */
+        .block-container {{
+            padding-top: 1.2rem;
+            padding-bottom: 2.5rem;
+            max-width: 1100px;
+        }}
+        /* Card-style verdict + market light panels */
         .verdict-card {{
             background: {card_bg};
             border: 1px solid {border};
-            border-radius: 14px;
-            padding: 18px 20px;
-            margin-bottom: 14px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            border-radius: 16px;
+            padding: 20px 22px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.06);
         }}
+        .verdict-card.buy {{ border-top: 6px solid #2E7D32; }}
+        .verdict-card.wait {{ border-top: 6px solid #D97706; }}
+        .verdict-card.avoid {{ border-top: 6px solid #C62828; }}
+        /* Big colour-coded verdict badges (BUY green / WAIT amber / AVOID red) */
         .badge-buy {{
-            background: #2E7D32; color: #FFFFFF; padding: 6px 16px;
-            border-radius: 999px; font-weight: 700; font-size: 1.15rem; display: inline-block;
+            background: #2E7D32; color: #FFFFFF; padding: 8px 22px;
+            border-radius: 999px; font-weight: 800; font-size: 1.35rem;
+            display: inline-block; letter-spacing: 0.5px;
+            box-shadow: 0 2px 8px rgba(46,125,50,0.35);
         }}
         .badge-wait {{
-            background: #D97706; color: #FFFFFF; padding: 6px 16px;
-            border-radius: 999px; font-weight: 700; font-size: 1.15rem; display: inline-block;
+            background: #D97706; color: #FFFFFF; padding: 8px 22px;
+            border-radius: 999px; font-weight: 800; font-size: 1.35rem;
+            display: inline-block; letter-spacing: 0.5px;
+            box-shadow: 0 2px 8px rgba(217,119,6,0.35);
         }}
         .badge-avoid {{
-            background: #C62828; color: #FFFFFF; padding: 6px 16px;
-            border-radius: 999px; font-weight: 700; font-size: 1.15rem; display: inline-block;
+            background: #C62828; color: #FFFFFF; padding: 8px 22px;
+            border-radius: 999px; font-weight: 800; font-size: 1.35rem;
+            display: inline-block; letter-spacing: 0.5px;
+            box-shadow: 0 2px 8px rgba(198,40,40,0.35);
         }}
         .disclaimer-banner {{
             background: rgba(31, 110, 108, 0.09);
@@ -99,6 +119,26 @@ def inject_custom_css(theme: str, rtl: bool) -> None:
             font-size: 1.6rem;
             font-weight: 700;
             font-family: Georgia, serif;
+        }}
+        /* Large, easy-to-read metric numbers */
+        [data-testid="stMetricValue"] {{
+            font-size: 1.45rem !important;
+            font-weight: 700;
+        }}
+        [data-testid="stMetricLabel"] {{
+            font-size: 0.92rem !important;
+            opacity: 0.85;
+        }}
+        /* Friendlier buttons + inputs on phones */
+        .stButton > button, .stDownloadButton > button {{
+            border-radius: 10px;
+            font-weight: 600;
+            min-height: 2.6rem;
+        }}
+        @media (max-width: 640px) {{
+            .verdict-card {{ padding: 14px 14px; }}
+            .badge-buy, .badge-wait, .badge-avoid {{ font-size: 1.1rem; padding: 6px 16px; }}
+            [data-testid="stMetricValue"] {{ font-size: 1.15rem !important; }}
         }}
         </style>
         """,
@@ -128,6 +168,58 @@ def get_secret_or_session(key_name: str) -> str:
 @st.cache_data(ttl=600, show_spinner=False)
 def cached_market_regime() -> Dict[str, Any]:
     return analyze_market_regime()
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def run_morning_scan(symbols_key: str) -> Dict[str, Any]:
+    """Morning auto-scan: run the Master Advisor over watchlist + Nifty 50.
+
+    Results are cached for 30 minutes so the Home page stays fast.
+    Every symbol is wrapped in its own try/except — one failed fetch
+    (bad symbol, rate limit, no internet) never crashes the scan and
+    never produces invented numbers; it is shown as an ERROR row.
+    Only assets the Master Advisor marks BUY (score >= 70, R:R >= 2,
+    positive EV after fees, no red flag, Market Light not RED) count
+    as qualified setups. If none qualify, Home says NO TRADE TODAY.
+    """
+    db = get_db()
+    regime = cached_market_regime()
+    rows: List[Dict[str, Any]] = []
+    for sym in [s for s in symbols_key.split(",") if s]:
+        try:
+            mkt = fetch_market_data(sym, period="2y")
+            ana = run_full_asset_analysis(mkt, db, market_regime=regime)
+            rows.append(
+                {
+                    "Symbol": ana["symbol"],
+                    "Name": ana["asset_name"],
+                    "Price (Rs.)": ana["latest_price_inr"],
+                    "Verdict": ana["verdict"],
+                    "Score": ana["score"],
+                    "Est. Win % (Estimate)": ana["estimated_win_chance_pct"],
+                    "R:R": ana["trade_plan"]["reward_risk"],
+                    "Risk": ana["trade_plan"]["risk_level"],
+                    "verdict": ana["verdict"],
+                    "score": ana["score"],
+                }
+            )
+        except Exception as exc:  # keep scanning the rest; show the failure honestly
+            rows.append(
+                {
+                    "Symbol": sym,
+                    "Name": sym,
+                    "Price (Rs.)": None,
+                    "Verdict": "ERROR",
+                    "Score": 0,
+                    "Est. Win % (Estimate)": 0,
+                    "R:R": 0,
+                    "Risk": f"Data unavailable: {str(exc)[:50]}",
+                    "verdict": "ERROR",
+                    "score": 0,
+                }
+            )
+    ranked = rank_watchlist_setups(rows)
+    return {"rows": ranked, "scanned_at": datetime.now().strftime("%d %b %Y, %I:%M %p")}
 
 
 def render_market_light_banner(regime: Dict[str, Any], lang: str) -> None:
@@ -216,11 +308,12 @@ def render_verdict_card(analysis: Dict[str, Any], lang: str) -> None:
     """Display the primary Verdict Card (BUY / WAIT / AVOID) with full transparency."""
     verdict = analysis["verdict"]
     badge_cls = "badge-buy" if verdict == "BUY" else ("badge-wait" if verdict == "WAIT" else "badge-avoid")
+    card_cls = "verdict-card buy" if verdict == "BUY" else ("verdict-card wait" if verdict == "WAIT" else "verdict-card avoid")
     plan = analysis["trade_plan"]
 
     st.markdown(
         f"""
-        <div class="verdict-card">
+        <div class="{card_cls}">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                 <div>
                     <h2 style="margin:0;">{analysis['asset_name']} ({analysis['symbol']})</h2>
@@ -479,6 +572,12 @@ def render_asset_page(db: TradingDatabase, settings: Dict[str, Any], regime: Dic
         b3.metric("Expected Value (R)", f"{bt['ev_r']:+.2f}R")
         b4.metric("Max Drawdown / Losing Streak", f"{bt['max_drawdown_pct']:.1f}% / {bt['longest_losing_streak']}")
         st.write(f"Average Win: **+{bt['avg_win_r']:.2f}R** | Average Loss: **{bt['avg_loss_r']:.2f}R**")
+        if bt.get("equity_curve") and len(bt["equity_curve"]) > 1:
+            st.plotly_chart(build_backtest_equity_chart(bt, theme=theme), use_container_width=True)
+            st.caption(
+                "Equity curve = how a virtual Rs. 1,000 would have grown trade-by-trade in the past "
+                "at 2% risk per trade. Drawdown = worst fall from a peak. Past results never guarantee future results."
+            )
         if bt["trades_sample"]:
             st.dataframe(pd.DataFrame(bt["trades_sample"]), use_container_width=True, hide_index=True)
 
@@ -505,6 +604,49 @@ def render_home(db: TradingDatabase, settings: Dict[str, Any], regime: Dict[str,
             hide_index=True,
         )
 
+    # ---- Morning Auto-Scan (watchlist + Nifty 50, cached 30 minutes) ----
+    st.subheader("🌅 Morning Auto-Scan — Today's Top Setups")
+    st.caption(
+        "Automatically scores your watchlist + Nifty 50 with all 16 agents. "
+        "Only BUY verdicts (score ≥ 70, R:R ≥ 2:1, positive expected value after fees, "
+        "no red-flag news, Market Light not RED) count as qualified. "
+        "Estimates only — paper trading, not financial advice."
+    )
+    wl_symbols = [w["symbol"] for w in db.get_watchlist()]
+    scan_symbols = list(dict.fromkeys(wl_symbols + NIFTY50_TICKERS))  # de-duplicated, watchlist first
+    scan_col1, scan_col2 = st.columns([3, 1])
+    scan_col1.caption(f"Scanning {len(scan_symbols)} assets (your watchlist + Nifty 50). First scan can take a few minutes on free data; results are then cached for 30 minutes.")
+    if scan_col2.button("Refresh Scan", use_container_width=True):
+        run_morning_scan.clear()
+        st.rerun()
+    with st.spinner("Running morning auto-scan (16 agents per asset)..."):
+        scan = run_morning_scan(",".join(scan_symbols))
+    st.caption(f"Last scanned: {scan['scanned_at']}")
+    scan_rows = scan["rows"]
+    qualified = [r for r in scan_rows if r["verdict"] == "BUY"]
+    if not qualified:
+        st.warning(
+            f"**{t('no_trade_today', lang)}:** No asset in the scan meets all BUY criteria right now. "
+            "Patience protects capital — doing nothing is a valid decision."
+        )
+    else:
+        st.success(f"**{len(qualified)} qualified BUY setup(s) found** (paper trading only — review the full analysis before any paper trade):")
+    show_rows = qualified if qualified else scan_rows[:5]
+    if show_rows:
+        st.dataframe(
+            pd.DataFrame(show_rows)[["Symbol", "Name", "Price (Rs.)", "Verdict", "Score", "Est. Win % (Estimate)", "R:R", "Risk"]],
+            use_container_width=True,
+            hide_index=True,
+        )
+    if not qualified and scan_rows:
+        st.caption("Showing the top 5 closest setups for learning only — none of them is a BUY today.")
+    with st.expander("See full scan ranking (all assets)"):
+        st.dataframe(
+            pd.DataFrame(scan_rows)[["Symbol", "Name", "Price (Rs.)", "Verdict", "Score", "Est. Win % (Estimate)", "R:R", "Risk"]],
+            use_container_width=True,
+            hide_index=True,
+        )
+
 
 def render_scanner(db: TradingDatabase, settings: Dict[str, Any], regime: Dict[str, Any], lang: str) -> None:
     st.header(t("nav_scanner", lang))
@@ -522,7 +664,7 @@ def render_scanner(db: TradingDatabase, settings: Dict[str, Any], regime: Dict[s
         except DataFetchError as exc:
             st.error(str(exc))
 
-    filter_type = st.selectbox("Filter Asset Type", ["All", "us_stock", "in_stock", "crypto"])
+    filter_type = st.selectbox("Filter Asset Type", ["All", "us_stock", "in_stock", "crypto", "commodity", "etf", "forex"])
     if st.button("Scan Watchlist Now", type="primary"):
         results = []
         progress = st.progress(0)
@@ -637,6 +779,21 @@ def render_portfolio(db: TradingDatabase, settings: Dict[str, Any], lang: str) -
             hide_index=True,
         )
 
+    # ---- Export: download paper-trade history as CSV (free, works offline) ----
+    st.subheader("Export Trade History (CSV)")
+    all_trades = db.get_trades()
+    if all_trades:
+        trades_csv = pd.DataFrame(all_trades).to_csv(index=False).encode("utf-8")
+        st.download_button(
+            label="⬇️ Download All Paper Trades (CSV)",
+            data=trades_csv,
+            file_name="paper_trades_export.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+    else:
+        st.caption("No paper trades yet — your CSV export will appear here after your first paper trade.")
+
 
 def render_alerts(db: TradingDatabase, lang: str) -> None:
     st.header(t("nav_alerts", lang))
@@ -712,6 +869,33 @@ def render_journal_and_coach(db: TradingDatabase, lang: str) -> None:
     entries = db.get_journal_entries()
     if entries:
         st.dataframe(pd.DataFrame(entries)[["created_at", "symbol", "entry_reason", "emotion", "followed_plan", "notes"]], use_container_width=True, hide_index=True)
+
+    # ---- Export: download journal + trade history as CSV files ----
+    st.subheader("Export Journal & Trades (CSV)")
+    exp_col1, exp_col2 = st.columns(2)
+    if entries:
+        journal_csv = pd.DataFrame(entries).to_csv(index=False).encode("utf-8")
+        exp_col1.download_button(
+            label="⬇️ Download Journal (CSV)",
+            data=journal_csv,
+            file_name="trading_journal_export.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+    else:
+        exp_col1.caption("No journal entries yet.")
+    all_trades = db.get_trades()
+    if all_trades:
+        trades_csv = pd.DataFrame(all_trades).to_csv(index=False).encode("utf-8")
+        exp_col2.download_button(
+            label="⬇️ Download Paper Trades (CSV)",
+            data=trades_csv,
+            file_name="paper_trades_export.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+    else:
+        exp_col2.caption("No paper trades yet.")
 
 
 def render_settings(db: TradingDatabase, settings: Dict[str, Any], lang: str) -> None:

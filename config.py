@@ -39,6 +39,32 @@ PRESET_ASSETS = [
     {"symbol": "INFY.NS", "name": "Infosys", "asset_type": "in_stock", "sector": "IT Services"},
     {"symbol": "ITC.NS", "name": "ITC Limited", "asset_type": "in_stock", "sector": "FMCG"},
     {"symbol": "TATAMOTORS.NS", "name": "Tata Motors", "asset_type": "in_stock", "sector": "Auto & EV"},
+    # Extra free markets: commodities, ETFs, forex (prices shown in Rs.)
+    {"symbol": "GC=F", "name": "Gold (COMEX Future)", "asset_type": "commodity", "sector": "Commodity"},
+    {"symbol": "SI=F", "name": "Silver (COMEX Future)", "asset_type": "commodity", "sector": "Commodity"},
+    {"symbol": "SPY", "name": "SPDR S&P 500 ETF", "asset_type": "etf", "sector": "US ETF"},
+    {"symbol": "QQQ", "name": "Invesco QQQ (Nasdaq-100 ETF)", "asset_type": "etf", "sector": "US ETF"},
+    {"symbol": "NIFTYBEES.NS", "name": "Nippon Nifty BeES ETF", "asset_type": "etf", "sector": "Indian ETF"},
+    {"symbol": "GOLDBEES.NS", "name": "Nippon Gold BeES ETF", "asset_type": "etf", "sector": "Indian ETF"},
+    {"symbol": "USDINR=X", "name": "US Dollar / Indian Rupee", "asset_type": "forex", "sector": "Forex"},
+    {"symbol": "EURUSD=X", "name": "Euro / US Dollar", "asset_type": "forex", "sector": "Forex"},
+    {"symbol": "GBPUSD=X", "name": "British Pound / US Dollar", "asset_type": "forex", "sector": "Forex"},
+]
+
+# Nifty 50 constituents (NSE tickers) used by the Home morning auto-scan.
+# Note: index membership changes over time; this preset list is a starting
+# point and the app never invents prices for symbols that stop trading.
+NIFTY50_TICKERS = [
+    "RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS",
+    "HINDUNILVR.NS", "ITC.NS", "SBIN.NS", "BHARTIARTL.NS", "KOTAKBANK.NS",
+    "LT.NS", "AXISBANK.NS", "ASIANPAINT.NS", "MARUTI.NS", "SUNPHARMA.NS",
+    "TITAN.NS", "BAJFINANCE.NS", "WIPRO.NS", "ULTRACEMCO.NS", "NESTLEIND.NS",
+    "POWERGRID.NS", "NTPC.NS", "ONGC.NS", "M&M.NS", "HCLTECH.NS",
+    "TATAMOTORS.NS", "TATASTEEL.NS", "ADANIPORTS.NS", "ADANIENT.NS", "COALINDIA.NS",
+    "JSWSTEEL.NS", "BAJAJFINSV.NS", "GRASIM.NS", "HINDALCO.NS", "TECHM.NS",
+    "DRREDDY.NS", "CIPLA.NS", "DIVISLAB.NS", "EICHERMOT.NS", "BRITANNIA.NS",
+    "APOLLOHOSP.NS", "HEROMOTOCO.NS", "BAJAJ-AUTO.NS", "INDUSINDBK.NS", "SBILIFE.NS",
+    "HDFCLIFE.NS", "LTIM.NS", "BPCL.NS", "TATACONSUM.NS", "SHRIRAMFIN.NS",
 ]
 
 # Friendly name-to-symbol shortcuts so beginners can type "Nvidia" or "Bitcoin"
@@ -81,6 +107,24 @@ SYMBOL_ALIASES = {
     "wipro": "WIPRO.NS",
     "zomato": "ZOMATO.NS",
     "suzlon": "SUZLON.NS",
+    # Commodities, ETFs, forex (free Yahoo Finance symbols)
+    "gold": "GC=F",
+    "gc=f": "GC=F",
+    "silver": "SI=F",
+    "si=f": "SI=F",
+    "spy": "SPY",
+    "qqq": "QQQ",
+    "niftybees": "NIFTYBEES.NS",
+    "nifty bees": "NIFTYBEES.NS",
+    "goldbees": "GOLDBEES.NS",
+    "gold bees": "GOLDBEES.NS",
+    "usdinr": "USDINR=X",
+    "usd/inr": "USDINR=X",
+    "dollar rupee": "USDINR=X",
+    "eurusd": "EURUSD=X",
+    "eur/usd": "EURUSD=X",
+    "gbpusd": "GBPUSD=X",
+    "gbp/usd": "GBPUSD=X",
 }
 
 # CoinGecko ID map for crypto symbols
